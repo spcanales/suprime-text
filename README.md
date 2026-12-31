@@ -2,6 +2,8 @@
 
 # Suprime Text
 
+[![Última versión de Suprime Text](https://img.shields.io/github/v/release/spcanales/suprime-text?label=versi%C3%B3n&color=41ecde&labelColor=172131&style=flat)](https://github.com/spcanales/suprime-text/releases/latest)
+
 **by sp001** · Editor de texto y código escrito en Rust.
 
 ## Descargas
