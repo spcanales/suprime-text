@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="188" height="56" viewBox="0 0 188 56" role="img" aria-labelledby="title">
+  <title id="title">Descargar para macOS · Apple Silicon e Intel</title>
+  <rect x=".5" y=".5" width="187" height="55" rx="10" fill="#101622" stroke="#35465e"/>
+  <g fill="none" stroke="#41ecde" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M28 17v15m-6-6 6 6 6-6"/>
+    <path d="M18 32v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="52" y="25" font-size="17" font-weight="700" fill="#f5f9ff">macOS</text>
+    <text x="52" y="42" font-size="12" fill="#b7c9df">Apple Silicon e Intel</text>
+  </g>
+</svg>

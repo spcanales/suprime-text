@@ -4,6 +4,16 @@
 
 **by sp001** · Editor de texto y código escrito en Rust.
 
+## Descargas
+
+<p align="center">
+  <a href="https://github.com/spcanales/suprime-text/releases/latest#:~:text=Descargas"><img src="assets/downloads/macos.svg" width="188" alt="Descargar para macOS · Apple Silicon e Intel"></a>
+  <a href="https://github.com/spcanales/suprime-text/releases/latest#:~:text=Descargas"><img src="assets/downloads/windows.svg" width="188" alt="Descargar para Windows · x64"></a>
+  <a href="https://github.com/spcanales/suprime-text/releases/latest#:~:text=Descargas"><img src="assets/downloads/linux.svg" width="188" alt="Descargar para Linux · x64 y ARM64"></a>
+  <br>
+  <sub>Los botones abren la última versión. Elige el paquete de tu sistema en <strong>Descargas</strong>.</sub>
+</p>
+
 ## Capturas
 
 ![Suprime Text v0.2.1 con código Rust, cuatro pestañas y el botón + a la derecha de README.md](assets/screenshots/editor.png)
