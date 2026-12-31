@@ -16,7 +16,7 @@
 
 ## Capturas
 
-### Menú de pestañas · rama `main`
+### Menú de pestañas · v0.2.3
 
 Haz clic derecho sobre una pestaña o usa **Control + clic** en macOS. Las acciones se aplican a la pestaña señalada, aunque estés editando otra.
 
