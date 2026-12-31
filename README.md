@@ -4,7 +4,13 @@
 
 **by sp001** · Editor de texto y código escrito en Rust.
 
-Suprime Text es una adaptación de [Oxide](https://github.com/edkranz/oxide) de Eddie Kranz, basada en la [revisión ecb7088](https://github.com/edkranz/oxide/tree/ecb70887ff22bc129d5febf31c03d1dbf996083a). El código original se distribuye bajo la [licencia MIT](LICENSE). **Copyright (c) 2026 Eddie Kranz**. El archivo LICENSE conserva íntegros el aviso, los permisos y la exención de responsabilidad. La aplicación para macOS también incluye una copia en Contents/Resources.
+## Capturas
+
+![Suprime Text con el tema Suprime Night, cuatro pestañas abiertas y código Rust en orbit.rs](assets/screenshots/editor.png)
+
+| Paleta de comandos | Búsqueda en Python con el tema claro |
+| :---: | :---: |
+| [![Paleta de comandos con las acciones y sus atajos de teclado](assets/screenshots/paleta.png)](assets/screenshots/paleta.png) | [![Búsqueda de «star» con 17 coincidencias en catalog.py y el tema InspiredGitHub](assets/screenshots/busqueda.png)](assets/screenshots/busqueda.png) |
 
 ## Novedades
 
@@ -75,3 +81,7 @@ command = ["rustfmt", "--edition", "2021", "--emit", "stdout"]
 ```
 
 El formateador se ejecuta con ⇧⌥F. La sesión local guarda también los cambios sin guardar en texto plano. En macOS se ubica en `~/Library/Application Support/suprime-text/session.json`. La variable `SUPRIME_DATA_DIR` permite cambiar la ubicación de los datos.
+
+## Créditos y licencia
+
+Suprime Text es una adaptación de [Oxide](https://github.com/edkranz/oxide) de Eddie Kranz, basada en la [revisión ecb7088](https://github.com/edkranz/oxide/tree/ecb70887ff22bc129d5febf31c03d1dbf996083a). El código original se distribuye bajo la [licencia MIT](LICENSE). **Copyright (c) 2026 Eddie Kranz**. El archivo LICENSE conserva íntegros el aviso, los permisos y la exención de responsabilidad. La aplicación para macOS también incluye una copia en Contents/Resources.
