@@ -16,6 +16,14 @@
 
 ## Capturas
 
+### Cursor al final de la línea · v0.2.4
+
+En líneas largas, el cursor podía quedar sobre la última letra aunque el texto se insertara en el lugar correcto. En la v0.2.4, el cursor queda justo después de la letra.
+
+| Antes · v0.2.3 | Después · v0.2.4 |
+| :---: | :---: |
+| [![El cursor turquesa se superpone a la «o» final de «inmediato»](assets/screenshots/cursor-antes.png)](assets/screenshots/cursor-antes.png) | [![El cursor turquesa queda a la derecha de la «o» final de «inmediato»](assets/screenshots/cursor-despues.png)](assets/screenshots/cursor-despues.png) |
+
 ### Menú de pestañas · v0.2.3
 
 Haz clic derecho sobre una pestaña o usa **Control + clic** en macOS. Las acciones se aplican a la pestaña señalada, aunque estés editando otra.
