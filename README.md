@@ -16,7 +16,17 @@
 
 ## Capturas
 
-### Menú de clic derecho · v0.2.2
+### Menú de pestañas · rama `main`
+
+Haz clic derecho sobre una pestaña o usa **Control + clic** en macOS. Las acciones se aplican a la pestaña señalada, aunque estés editando otra.
+
+![Menú de la pestaña README.md con las opciones Cerrar pestaña, Cerrar las demás, Cerrar las de la derecha y Copiar ruta del archivo](assets/screenshots/menu-pestanas.png)
+
+**Cerrar las demás** y **Cerrar las de la derecha** dejan abiertos los documentos con cambios sin guardar. Para descartar los cambios de una sola pestaña, elige **Cerrar pestaña** y repite la acción antes de que pasen cuatro segundos.
+
+**Copiar ruta del archivo** copia la ruta completa sin cambiar de pestaña. Si la pestaña aún no tiene un archivo asociado, la opción aparece desactivada.
+
+### Menú de texto · v0.2.2
 
 **macOS** · Haz clic derecho o **Control + clic** sobre el texto seleccionado para abrir el menú nativo.
 

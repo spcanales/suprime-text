@@ -12,6 +12,7 @@ use crate::render::{blend, x_for_byte, Canvas, Fonts, Laid, TextLayout};
 use crate::session::{TabSnapshot, WindowSnapshot};
 use crate::settings::{self, Settings};
 use crate::UserEvent;
+use std::collections::HashSet;
 use std::error::Error;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -41,8 +42,40 @@ pub enum Action {
     Close,
     Quit,
     Copy(String),
+    CopyPath(String),
     Paste,
     NewWindow,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CloseScope {
+    This,
+    Others,
+    Right,
+}
+
+impl CloseScope {
+    /// A single close has its own confirmation. Bulk closes never discard edits,
+    /// even if a previous individual close armed a tab for discard.
+    fn plan(self, target: usize, tabs: impl Iterator<Item = (u64, bool)>) -> (HashSet<u64>, usize) {
+        let mut closed = HashSet::new();
+        let mut unsaved = 0;
+        for (i, (id, dirty)) in tabs.enumerate() {
+            let requested = match self {
+                Self::This => i == target,
+                Self::Others => i != target,
+                Self::Right => i > target,
+            };
+            if requested {
+                if dirty && self != Self::This {
+                    unsaved += 1;
+                } else {
+                    closed.insert(id);
+                }
+            }
+        }
+        (closed, unsaved)
+    }
 }
 
 /// Something to do, asked for by a shortcut or a menu item.
@@ -60,6 +93,8 @@ pub enum Command {
     Save,
     SaveAs,
     CloseTab,
+    CloseTabs(u64, CloseScope),
+    CopyTabPath(u64),
     Quit,
     Settings,
     Undo,
@@ -536,23 +571,49 @@ impl Win {
         false
     }
 
-    fn close_tab(&mut self, i: usize) -> Action {
-        if i >= self.tabs.len() {
+    fn copy_tab_path(&mut self, id: u64) -> Action {
+        let Some(tab) = self.tabs.iter().find(|tab| tab.id == id) else { return Action::None };
+        let Some(path) = &tab.editor.doc.path else {
+            self.notify("Save this document first");
             return Action::None;
-        }
-        self.picker = None;
-        self.close_panel(true);
-        let tab = &mut self.tabs[i];
-        if tab.editor.doc.is_dirty() && tab.close_armed.is_none_or(|t| t.elapsed() >= CONFIRM_WINDOW) {
+        };
+        let Some(path) = path.to_str() else {
+            self.notify("This path cannot be copied as UTF-8");
+            return Action::None;
+        };
+        Action::CopyPath(path.to_owned())
+    }
+
+    fn close_tabs(&mut self, i: usize, scope: CloseScope) -> Action {
+        let Some(tab) = self.tabs.get_mut(i) else { return Action::None };
+        let target = tab.id;
+        if scope == CloseScope::This
+            && tab.editor.doc.is_dirty()
+            && tab.close_armed.is_none_or(|t| t.elapsed() >= CONFIRM_WINDOW)
+        {
             tab.close_armed = Some(Instant::now());
+            self.close_panel(true);
             self.switch_tab(i);
             self.notify(&format!("Unsaved changes. Close again to discard, or {PRIMARY}+S to save."));
             return Action::None;
         }
-        let closed = self.tabs.remove(i).id;
+        let (closed, unsaved) = scope.plan(i, self.tabs.iter().map(|t| (t.id, t.editor.doc.is_dirty())));
+        if unsaved > 0 {
+            let noun = if unsaved == 1 { "tab" } else { "tabs" };
+            self.notify(&format!("Kept {unsaved} unsaved {noun} open"));
+        }
+        if closed.is_empty() {
+            return Action::None;
+        }
+        let active = self.tab().id;
+        self.picker = None;
+        if closed.contains(&active) {
+            self.close_panel(true);
+        }
+        self.tabs.retain(|t| !closed.contains(&t.id));
         self.session_changed = true;
         for (ids, _) in &mut self.waiters {
-            ids.retain(|id| *id != closed);
+            ids.retain(|id| !closed.contains(id));
         }
         for (_, waiter) in self.waiters.extract_if(.., |(ids, _)| ids.is_empty()) {
             waiter.done();
@@ -560,11 +621,12 @@ impl Win {
         if self.tabs.is_empty() {
             return Action::Close;
         }
-        if self.active > i || self.active == self.tabs.len() {
-            self.active -= 1;
-        }
+        // Keep the active tab if it survived. Otherwise prefer the clicked tab,
+        // or its nearest neighbour for an individual close.
+        let focus = if closed.contains(&active) { target } else { active };
+        self.active = self.tabs.iter().position(|tab| tab.id == focus).unwrap_or(i.min(self.tabs.len() - 1));
         self.update_title();
-        self.window.request_redraw();
+        self.redraw();
         Action::None
     }
 
@@ -885,7 +947,7 @@ impl Win {
                 (ElementState::Pressed, MouseButton::Left) => return self.click(fonts, mods),
                 (ElementState::Pressed, MouseButton::Middle) => {
                     if let Some(Hit::Tab(i) | Hit::CloseTab(i)) = self.region_at(self.mouse) {
-                        return self.close_tab(i);
+                        return self.close_tabs(i, CloseScope::This);
                     }
                 }
                 (ElementState::Released, MouseButton::Left) => self.dragging = false,
@@ -1089,14 +1151,8 @@ impl Win {
             }
             Command::DuplicateLines => self.ed().duplicate_lines(),
             Command::TrimWhitespace => self.ed().trim_whitespace(),
-            Command::CopyPath => {
-                if let Some(path) = &self.tab().editor.doc.path {
-                    let path = path.display().to_string();
-                    self.notify("Path copied");
-                    return Action::Copy(path);
-                }
-                self.notify("Save this document first");
-            }
+            Command::CopyPath => return self.copy_tab_path(self.tab().id),
+            Command::CopyTabPath(id) => return self.copy_tab_path(id),
             Command::About => {
                 rfd::MessageDialog::new()
                     .set_title("About Suprime Text")
@@ -1115,7 +1171,11 @@ impl Win {
             Command::Open => self.open_dialog(),
             Command::Save => self.save(),
             Command::SaveAs => self.save_as(),
-            Command::CloseTab => return self.close_tab(self.active),
+            Command::CloseTab => return self.close_tabs(self.active, CloseScope::This),
+            Command::CloseTabs(id, scope) => {
+                let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return Action::None };
+                return self.close_tabs(i, scope);
+            }
             Command::Quit => return Action::Quit,
             Command::Settings => self.open_settings(),
             Command::Undo => self.ed().undo(),
@@ -1821,9 +1881,37 @@ impl Win {
     }
 
     fn context_click(&mut self, fonts: &mut Fonts) -> Action {
+        if self.picker.is_some() {
+            return Action::None;
+        }
+        if let Some(Hit::Tab(i) | Hit::CloseTab(i)) = self.region_at(self.mouse) {
+            let Some(tab) = self.tabs.get(i) else { return Action::None };
+            self.dragging = false;
+            self.last_click = None;
+            let size = self.window.inner_size();
+            let popup = crate::context::Popup::tabs(
+                self.mouse,
+                (size.width as f32, size.height as f32),
+                self.panel_row_height(),
+                tab.id,
+                i,
+                self.tabs.len(),
+                tab.editor.doc.path.is_some(),
+            );
+            #[cfg(target_os = "macos")]
+            let popup = {
+                let mut popup = popup;
+                if crate::context_macos::show_tab_menu(&self.window, &mut popup) {
+                    return popup.command().map_or(Action::None, |cmd| self.run(fonts, cmd));
+                }
+                popup
+            };
+            self.popup = Some(popup);
+            self.redraw();
+            return Action::None;
+        }
         let (x, y) = self.mouse;
-        if self.picker.is_some() || x < self.gutter_width() || y < self.text_top() || y >= self.text_bottom()
-        {
+        if x < self.gutter_width() || y < self.text_top() || y >= self.text_bottom() {
             return Action::None;
         }
         self.dragging = false;
@@ -1898,7 +1986,7 @@ impl Win {
                 self.switch_tab(i);
                 return Action::None;
             }
-            Some(Hit::CloseTab(i)) => return self.close_tab(i),
+            Some(Hit::CloseTab(i)) => return self.close_tabs(i, CloseScope::This),
             Some(Hit::Toggle(t)) => {
                 self.toggle(fonts, t);
                 return Action::None;
@@ -2253,7 +2341,13 @@ impl Win {
             canvas.text(fonts, label, x + pad, text_y, x, close_x - pad / 2.0);
             canvas.text(fonts, &close, close_x, text_y, x, x1);
             regions.push(Region { x0: x, y0: 0.0, x1, y1: bar, hit: Hit::Tab(i) });
-            regions.push(Region { x0: close_x - pad / 2.0, y0: 0.0, x1, y1: bar, hit: Hit::CloseTab(i) });
+            regions.push(Region {
+                x0: (close_x - pad / 2.0).max(x),
+                y0: 0.0,
+                x1,
+                y1: bar,
+                hit: Hit::CloseTab(i),
+            });
             x = x1;
         }
 
@@ -2441,19 +2535,19 @@ impl Win {
 
         if let Some(menu) = &self.popup {
             let (x, y, right) = (menu.x, menu.y, menu.x + menu.width);
-            let bottom = y + menu.row * menu.rows().count() as f32;
+            let bottom = y + menu.row * menu.items.len() as f32;
             canvas.fill(x, y, right, bottom, p.panel);
-            for (i, (label, enabled)) in menu.rows().enumerate() {
+            for (i, item) in menu.items.iter().enumerate() {
                 let top = y + menu.row * i as f32;
                 if menu.selected == Some(i) {
                     canvas.fill(x, top, right, top + menu.row, p.selection);
                     canvas.fill(x, top, x + caret_width, top + menu.row, p.caret);
                 }
-                if i == 2 || i == 5 {
+                if item.separator {
                     canvas.fill(x + pad, top, right - pad, top + 1., p.gutter);
                 }
-                let color = if enabled { p.foreground } else { p.gutter };
-                let laid = self.layout.line(fonts, label, &[], color, true);
+                let color = if item.enabled { p.foreground } else { p.gutter };
+                let laid = self.layout.line(fonts, item.label, &[], color, true);
                 let ty = top + (menu.row - line_height) * 0.5 + baseline;
                 canvas.text(fonts, &laid, x + pad, ty, x, right);
             }
@@ -2515,6 +2609,18 @@ fn char_to_byte(text: &str, chars: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn group_closes_use_tab_order_and_preserve_unsaved_documents() {
+        // Tab IDs need not be consecutive after previous closes.
+        let tabs = [(2, false), (5, true), (8, false), (9, true), (13, false)];
+        let plan = |scope: CloseScope, i| scope.plan(i, tabs.iter().copied());
+        assert_eq!(plan(CloseScope::This, 2), (HashSet::from([8]), 0));
+        assert_eq!(plan(CloseScope::Others, 2), (HashSet::from([2, 13]), 2));
+        assert_eq!(plan(CloseScope::Right, 2), (HashSet::from([13]), 1));
+        assert_eq!(plan(CloseScope::Right, 4), (HashSet::new(), 0));
+        assert_eq!(plan(CloseScope::Others, 1), (HashSet::from([2, 8, 13]), 1));
+    }
 
     #[test]
     fn new_tab_button_follows_last_tab_and_only_hits_the_bar() {

@@ -1,11 +1,14 @@
 //! AppKit builds its text menu from an NSTextView. Give it just the selected
 //! plain text, keeping the editor in charge of the clipboard and undo history.
+use crate::context::Popup;
 use crate::window::Command;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem, NSTextView, NSView};
-use objc2_foundation::{ns_string, MainThreadMarker, NSLocale, NSPoint, NSRange, NSRect, NSSize, NSString};
+use objc2_foundation::{
+    ns_string, MainThreadMarker, NSLocale, NSObject, NSPoint, NSRange, NSRect, NSSize, NSString,
+};
 use std::cell::Cell;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
@@ -63,9 +66,12 @@ const EXTRA: [(Command, &str, &str); 4] = [
     (Command::ZoomReset, "Tamaño original", "Actual Size"),
 ];
 
+pub fn prefers_spanish() -> bool {
+    NSLocale::preferredLanguages().firstObject().is_some_and(|lang| lang.hasPrefix(ns_string!("es")))
+}
+
 fn customize(menu: &NSMenu, view: &SuprimeSelectionView) {
-    let spanish =
-        NSLocale::preferredLanguages().firstObject().is_some_and(|lang| lang.hasPrefix(ns_string!("es")));
+    let spanish = prefers_spanish();
     let add = |menu: &NSMenu, index: usize| {
         let (_, es, en) = EXTRA[index];
         let title = NSString::from_str(if spanish { es } else { en });
@@ -153,4 +159,57 @@ impl TextMenu {
     pub fn replacement(&self) -> Option<String> {
         self.0.ivars().changed.take().then(|| self.0.string().to_string())
     }
+}
+
+define_class!(
+    // SAFETY: main-thread NSObject storing only a menu index, never an editor reference.
+    #[unsafe(super = NSObject)]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = Cell<Option<usize>>]
+    struct SuprimeTabTarget;
+
+    impl SuprimeTabTarget {
+        #[unsafe(method(chooseTabAction:))]
+        fn choose(&self, item: &NSMenuItem) {
+            self.ivars().set(Some(item.tag() as usize));
+        }
+    }
+);
+
+/// Returns false only if AppKit is unavailable. Cancelling is a handled popup.
+pub fn show_tab_menu(window: &Window, popup: &mut Popup) -> bool {
+    let Some(mtm) = MainThreadMarker::new() else { return false };
+    let Ok(handle) = window.window_handle() else { return false };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return false };
+    let Some(event) = NSApplication::sharedApplication(mtm).currentEvent() else { return false };
+    // SAFETY: winit lends its NSView for the duration of the window handle.
+    let parent = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    let target = SuprimeTabTarget::alloc(mtm).set_ivars(Cell::new(None));
+    // SAFETY: NSObject's initializer for our allocated subclass.
+    let target: Retained<SuprimeTabTarget> = unsafe { msg_send![super(target), init] };
+    let menu = NSMenu::new(mtm);
+    menu.setAutoenablesItems(false);
+    for (i, item) in popup.items.iter().enumerate() {
+        if item.separator {
+            menu.addItem(&NSMenuItem::separatorItem(mtm));
+        }
+        let title = NSString::from_str(item.label);
+        // SAFETY: the target implements chooseTabAction: and outlives menu tracking.
+        unsafe {
+            let entry = menu.addItemWithTitle_action_keyEquivalent(
+                &title,
+                Some(sel!(chooseTabAction:)),
+                ns_string!(""),
+            );
+            entry.setTag(i as isize);
+            entry.setTarget(Some(&target));
+            entry.setEnabled(item.enabled);
+        }
+    }
+    // A tab is not a text field. Use a positioned popup so AppKit does not
+    // append text services such as AutoFill to the four file commands.
+    let point = parent.convertPoint_fromView(event.locationInWindow(), None);
+    menu.popUpMenuPositioningItem_atLocation_inView(None, point, Some(parent));
+    popup.selected = target.ivars().get();
+    true
 }

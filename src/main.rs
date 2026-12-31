@@ -241,6 +241,12 @@ impl App {
                     let _ = clipboard.set_text(text);
                 }
             }
+            Action::CopyPath(path) => {
+                let copied = self.clipboard().is_some_and(|c| c.set_text(path).is_ok());
+                if let Some(win) = self.windows.get_mut(&id) {
+                    win.notify(if copied { "Path copied" } else { "Could not copy file path" });
+                }
+            }
             Action::Paste => {
                 let text = self.clipboard().and_then(|c| c.get_text().ok());
                 if let (Some(text), Some(win)) = (text, self.windows.get_mut(&id)) {
