@@ -14,6 +14,16 @@
   <sub>Los botones abren la última versión. Elige el paquete de tu sistema en <strong>Descargas</strong>.</sub>
 </p>
 
+## Historial de cambios
+
+| Versión | Cambios principales |
+| --- | --- |
+| [v0.2.4](https://github.com/spcanales/suprime-text/releases/tag/v0.2.4) | Se corrigió la posición del cursor al final de las líneas largas. Ahora queda después del último carácter, incluso con el ajuste de línea activado. |
+| [v0.2.3](https://github.com/spcanales/suprime-text/releases/tag/v0.2.3) | El menú de clic derecho permite cerrar una pestaña, las demás o las de la derecha y copiar la ruta del archivo. Los cierres en grupo respetan los cambios sin guardar. |
+| [v0.2.2](https://github.com/spcanales/suprime-text/releases/tag/v0.2.2) | Se añadió el menú de clic derecho en el editor, con servicios de texto nativos en macOS y acciones básicas de edición en Windows, Linux y al usar varios cursores. |
+| [v0.2.1](https://github.com/spcanales/suprime-text/releases/tag/v0.2.1) | El botón **+** junto a la última pestaña permite abrir un documento vacío con un clic. |
+| [v0.2.0](https://github.com/spcanales/suprime-text/releases/tag/v0.2.0) | Primera versión publicada con el tema Suprime Night, paleta de comandos, búsqueda entre pestañas, edición con varios cursores y restauración de sesiones. |
+
 ## Capturas
 
 ### Cursor al final de la línea · v0.2.4
