@@ -16,7 +16,17 @@
 
 ## Capturas
 
-![Suprime Text v0.2.1 con código Rust, cuatro pestañas y el botón + a la derecha de README.md](assets/screenshots/editor.png)
+### Menú de clic derecho · v0.2.2
+
+**macOS** · Haz clic derecho o **Control + clic** sobre el texto seleccionado para abrir el menú nativo.
+
+![Suprime Text v0.2.2 en macOS con el menú contextual sobre una selección en Rust y la opción Copiar resaltada](assets/screenshots/editor.png)
+
+**Windows, Linux y selección múltiple** · El menú básico también aparece en macOS al trabajar con varios cursores.
+
+![Menú básico de Suprime Text v0.2.2 con la opción Copy resaltada y dos apariciones de distance seleccionadas en Python](assets/screenshots/menu-basico.png)
+
+### Paleta y búsqueda
 
 | Paleta de comandos | Búsqueda en Python con el tema claro |
 | :---: | :---: |
