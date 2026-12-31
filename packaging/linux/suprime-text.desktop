@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Suprime Text
+GenericName=Text Editor
+Comment=A super light text editor
+Exec=suprime-text %F
+Icon=suprime-text
+Terminal=false
+Categories=Utility;TextEditor;Development;
+MimeType=text/plain;
+StartupWMClass=suprime-text
+StartupNotify=true

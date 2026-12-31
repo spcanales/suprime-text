@@ -1,0 +1,77 @@
+<p align="center"><img src="assets/icon.png" width="124" alt="S en forma de rayo"></p>
+
+# Suprime Text
+
+**by sp001** · Editor de texto y código escrito en Rust.
+
+Suprime Text es una adaptación de [Oxide](https://github.com/edkranz/oxide) de Eddie Kranz, basada en la [revisión ecb7088](https://github.com/edkranz/oxide/tree/ecb70887ff22bc129d5febf31c03d1dbf996083a). El código original se distribuye bajo la [licencia MIT](LICENSE). **Copyright (c) 2026 Eddie Kranz**. El archivo LICENSE conserva íntegros el aviso, los permisos y la exención de responsabilidad. La aplicación para macOS también incluye una copia en Contents/Resources.
+
+## Novedades
+
+- **Paleta de comandos** con búsqueda por letras en orden. Escribe `dupln` para encontrar `Duplicate Lines`.
+- **Selector de pestañas** por nombre o carpeta, con prioridad para el nombre. Distingue archivos homónimos por ruta y número de pestaña.
+- **Edición** con duplicado de bloques, limpieza de espacios finales y copia de la ruta del archivo. Cada transformación del texto se deshace en un paso.
+- **Suprime Night** como tema inicial, accesos rápidos en documentos vacíos, indicador de pestaña activa y barra de estado con codificación y fin de línea.
+- **Identidad independiente** con icono propio, ajustes, sesión y comunicación local separados de Oxide.
+
+Se conservan los cursores múltiples, el resaltado de sintaxis en segundo plano, las búsquedas con expresiones regulares, los guardados atómicos y la restauración de sesiones.
+
+## Uso
+
+En macOS, abre **Suprime Text.app**. Puedes arrastrar archivos a la ventana o al icono del Dock. El menú **Suprime Text → About Suprime Text** muestra «by sp001». En cualquier plataforma también puedes buscar `About` en la paleta.
+
+| macOS | Acción |
+| --- | --- |
+| ⌘⇧P | Abrir la paleta de comandos |
+| ⌘P | Buscar entre las pestañas de esta ventana |
+| ↑ / ↓ · Intro · Esc | Elegir, ejecutar o cancelar |
+| ⌘⇧D | Duplicar las líneas seleccionadas o la línea actual |
+| ⌘D | Seleccionar la siguiente coincidencia |
+| ⌘⇧L | Dividir la selección en líneas |
+| ⌘F · ⌘⌥F | Buscar · buscar y reemplazar |
+| ⌃G | Ir a una línea o a línea y columna, por ejemplo `25:8` |
+| ⌥Z | Alternar ajuste de línea |
+| ⌘N · ⌘O · ⌘S · ⌘⇧S | Crear pestaña · abrir · guardar · guardar como |
+| ⌘, | Editar ajustes |
+| ⌘Q | Salir y conservar la sesión |
+
+En Windows y Linux sustituye ⌘ por Ctrl. Usa Ctrl+H para reemplazar. La paleta permite ejecutar `Trim Trailing Whitespace` en todo el archivo y `Copy File Path` para copiar su ruta.
+
+## Compilar
+
+Requiere Rust 1.88 o superior y Cargo. En macOS usa las herramientas de línea de comandos de Xcode.
+
+```sh
+cargo test --release --locked
+cargo build --release --locked
+./target/release/suprime-text notas.md src/main.rs
+./target/release/suprime-text --wait notas.md
+./target/release/suprime-text --about
+```
+
+Para crear el paquete de macOS con firma local en la arquitectura del equipo, ejecuta lo siguiente.
+
+```sh
+./scripts/bundle-macos.sh
+open "target/release/Suprime Text.app"
+```
+
+El script no instala la aplicación. La firma es ad hoc, sin notarización. Los recursos ICNS, ICO y PNG ya están incluidos. Para regenerarlos en macOS a partir de [icon.png](assets/icon.png), usa ImageMagick e `./scripts/icons.sh`. El [prompt del icono](assets/icon-prompt.txt) corresponde a ImageGen.
+
+## Configuración
+
+Los ajustes se guardan en `~/.config/suprime-text/settings.toml` o `%APPDATA%\\suprime-text\\settings.toml`. Guardar ese archivo desde el editor aplica los cambios. El tema se puede cambiar a `InspiredGitHub` para un fondo claro. Las gramáticas adicionales van en `syntaxes/` y los temas en `themes/` dentro de la carpeta de configuración.
+
+```toml
+theme = "Suprime Night"
+font_size = 14
+tab_size = 4
+word_wrap = false
+format_on_save = false
+
+[[formatter]]
+extensions = ["rs"]
+command = ["rustfmt", "--edition", "2021", "--emit", "stdout"]
+```
+
+El formateador se ejecuta con ⇧⌥F. La sesión local guarda también los cambios sin guardar en texto plano. En macOS se ubica en `~/Library/Application Support/suprime-text/session.json`. La variable `SUPRIME_DATA_DIR` permite cambiar la ubicación de los datos.
