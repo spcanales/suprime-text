@@ -240,7 +240,18 @@ impl Region {
     }
 }
 
+#[cfg(target_os = "macos")]
+struct TextService {
+    menu: crate::context_macos::TextMenu,
+    tab: u64,
+    version: u64,
+    selection: Selection,
+}
+
 pub struct Win {
+    popup: Option<crate::context::Popup>,
+    #[cfg(target_os = "macos")]
+    text_service: Option<TextService>,
     window: Rc<Window>,
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
     layout: TextLayout,
@@ -309,6 +320,9 @@ impl Win {
             TextLayout::new(fonts, font_points * window.scale_factor() as f32, settings.tab_size as u16);
 
         let mut win = Self {
+            popup: None,
+            #[cfg(target_os = "macos")]
+            text_service: None,
             window,
             surface,
             layout,
@@ -413,6 +427,7 @@ impl Win {
     /// Opens each path in a tab, or switches to it if it is already open. Returns the
     /// ids of those tabs.
     pub fn open_paths(&mut self, paths: Vec<PathBuf>) -> Vec<u64> {
+        self.popup = None;
         self.picker = None;
         self.close_panel(true);
         let mut ids = Vec::new();
@@ -767,6 +782,10 @@ impl Win {
     }
 
     fn update_mouse(&mut self, position: (f32, f32)) {
+        if let Some(menu) = &mut self.popup {
+            menu.selected = menu.hit(position);
+            self.window.request_redraw();
+        }
         let over_button = |pos| matches!(self.region_at(pos), Some(Hit::Run(Command::NewTab)));
         if (position.1 < self.text_top() || self.mouse.1 < self.text_top())
             && over_button(position) != over_button(self.mouse)
@@ -782,6 +801,46 @@ impl Win {
             WindowEvent::KeyboardInput { .. } | WindowEvent::MouseInput { .. } | WindowEvent::Ime(_)
         ) {
             self.blink_start = Instant::now();
+        }
+        if self.popup.is_some() {
+            match &event {
+                WindowEvent::MouseInput {
+                    button: MouseButton::Left, state: ElementState::Pressed, ..
+                } => {
+                    let mut menu = self.popup.take().unwrap();
+                    self.redraw();
+                    menu.selected = menu.hit(self.mouse);
+                    return menu.command().map_or(Action::None, |cmd| self.run(fonts, cmd));
+                }
+                WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                    self.redraw();
+                    match event.logical_key {
+                        Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) => {
+                            self.popup
+                                .as_mut()
+                                .unwrap()
+                                .step(event.logical_key == Key::Named(NamedKey::ArrowUp));
+                        }
+                        Key::Named(NamedKey::Enter) => {
+                            if let Some(cmd) = self.popup.take().and_then(|m| m.command()) {
+                                return self.run(fonts, cmd);
+                            }
+                        }
+                        _ => self.popup = None,
+                    }
+                    return Action::None;
+                }
+                WindowEvent::MouseInput { state: ElementState::Pressed, .. }
+                | WindowEvent::Focused(false)
+                | WindowEvent::Resized(_)
+                | WindowEvent::ScaleFactorChanged { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::DroppedFile(_) => {
+                    self.popup = None;
+                    self.redraw();
+                }
+                _ => {}
+            }
         }
         match event {
             WindowEvent::Focused(focused) => {
@@ -819,6 +878,10 @@ impl Win {
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => match (state, button) {
+                (ElementState::Pressed, MouseButton::Right) => return self.context_click(fonts),
+                (ElementState::Pressed, MouseButton::Left) if MAC && mods.control_key() => {
+                    return self.context_click(fonts)
+                }
                 (ElementState::Pressed, MouseButton::Left) => return self.click(fonts, mods),
                 (ElementState::Pressed, MouseButton::Middle) => {
                     if let Some(Hit::Tab(i) | Hit::CloseTab(i)) = self.region_at(self.mouse) {
@@ -1757,6 +1820,71 @@ impl Win {
         }
     }
 
+    fn context_click(&mut self, fonts: &mut Fonts) -> Action {
+        let (x, y) = self.mouse;
+        if self.picker.is_some() || x < self.gutter_width() || y < self.text_top() || y >= self.text_bottom()
+        {
+            return Action::None;
+        }
+        self.dragging = false;
+        self.panel_focus = false;
+        self.last_click = None;
+        let pos = self.hit_text(fonts);
+        let before = x < self.text_left() + self.locate(fonts, pos).2 - self.tab().scroll_x;
+        self.ed().context_click(pos, before);
+        self.tab_mut().goals.clear();
+        self.redraw();
+        #[cfg(target_os = "macos")]
+        {
+            self.text_service = None;
+            let tab = self.tab();
+            let ed = &tab.editor;
+            if ed.sels().len() == 1 {
+                if let Some(menu) =
+                    crate::context_macos::TextMenu::show(&self.window, &ed.selected_text(), !ed.doc.read_only)
+                {
+                    if let Some(cmd) = menu.command() {
+                        return self.run(fonts, cmd);
+                    }
+                    self.text_service = Some(TextService {
+                        menu,
+                        tab: tab.id,
+                        version: ed.doc.version,
+                        selection: ed.primary(),
+                    });
+                    self.apply_text_service(fonts);
+                    return Action::None;
+                }
+            }
+        }
+        let size = self.window.inner_size();
+        self.popup = Some(crate::context::Popup::new(
+            self.mouse,
+            (size.width as f32, size.height as f32),
+            self.panel_row_height(),
+            &self.tab().editor,
+        ));
+        Action::None
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn apply_text_service(&mut self, fonts: &mut Fonts) {
+        let Some(service) = &self.text_service else { return };
+        let tab = self.tab();
+        let ed = &tab.editor;
+        if tab.id != service.tab || ed.doc.version != service.version || ed.sels() != [service.selection] {
+            self.text_service = None;
+            return;
+        }
+        if let Some(text) = service.menu.replacement() {
+            if !ed.doc.read_only && text != ed.selected_text() {
+                self.text_service = None;
+                self.ed().paste(&text);
+                self.after_command(fonts);
+            }
+        }
+    }
+
     fn click(&mut self, fonts: &mut Fonts, mods: ModifiersState) -> Action {
         match self.region_at(self.mouse) {
             Some(Hit::Pick(index)) => return self.accept_pick(fonts, index),
@@ -2311,6 +2439,26 @@ impl Win {
             canvas.outline(x, y, x + w, bottom, 1.0, p.gutter);
         }
 
+        if let Some(menu) = &self.popup {
+            let (x, y, right) = (menu.x, menu.y, menu.x + menu.width);
+            let bottom = y + menu.row * menu.rows().count() as f32;
+            canvas.fill(x, y, right, bottom, p.panel);
+            for (i, (label, enabled)) in menu.rows().enumerate() {
+                let top = y + menu.row * i as f32;
+                if menu.selected == Some(i) {
+                    canvas.fill(x, top, right, top + menu.row, p.selection);
+                    canvas.fill(x, top, x + caret_width, top + menu.row, p.caret);
+                }
+                if i == 2 || i == 5 {
+                    canvas.fill(x + pad, top, right - pad, top + 1., p.gutter);
+                }
+                let color = if enabled { p.foreground } else { p.gutter };
+                let laid = self.layout.line(fonts, label, &[], color, true);
+                let ty = top + (menu.row - line_height) * 0.5 + baseline;
+                canvas.text(fonts, &laid, x + pad, ty, x, right);
+            }
+            canvas.outline(x, y, right, bottom, 1., p.gutter);
+        }
         if let Some(path) = std::env::var_os("SUPRIME_SNAPSHOT") {
             let _ =
                 crate::render::write_bmp(path.as_ref(), &buffer, size.width as usize, size.height as usize);

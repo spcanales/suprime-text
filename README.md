@@ -24,6 +24,7 @@
 
 ## Novedades
 
+- **Menú contextual**. Haz clic derecho sobre una selección para cortarla o copiarla, o en otro punto para pegar ahí. En macOS también puedes usar **Control + clic** y acceder a las opciones de texto que ofrece el sistema. En Windows, Linux y con varios cursores, usa las flechas e Intro para elegir una acción o Esc para cerrar el menú.
 - **Nueva pestaña**. Pulsa **+** junto a la última pestaña para abrir un documento vacío, igual que con `⌘N` o `Ctrl+N`.
 - **Paleta de comandos** con búsqueda por letras en orden. Escribe `dupln` para encontrar `Duplicate Lines`.
 - **Selector de pestañas** por nombre o carpeta, con prioridad para el nombre. Distingue archivos homónimos por ruta y número de pestaña.

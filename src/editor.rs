@@ -418,6 +418,18 @@ impl Editor {
         Selection { anchor: self.doc.text.line_to_char(line), head: self.line_after(line) }
     }
 
+    /// Preserve all cursors when the secondary click is inside any selection.
+    pub fn context_click(&mut self, pos: usize, before: bool) {
+        // Hit testing rounds to the nearest caret. The right half of a glyph
+        // belongs to the character before that caret, blank space after it does not.
+        let hit = if before { pos.checked_sub(1) } else { Some(pos) };
+        if !self.sels.iter().any(|s| {
+            (s.is_empty() && s.head == pos) || hit.is_some_and(|i| (s.start()..s.end()).contains(&i))
+        }) {
+            self.move_to(pos, false);
+        }
+    }
+
     pub fn select_word_at(&mut self, pos: usize) {
         self.set_selection(self.word_at(pos));
     }
@@ -1011,6 +1023,24 @@ fn detect_indent(doc: &Document) -> Option<Indent> {
 mod tests {
     use super::*;
     use ropey::Rope;
+
+    #[test]
+    fn context_click_keeps_reversed_and_multiple_selections() {
+        let mut ed = editor("a🌙b tres", 0);
+        let sels = vec![Selection { anchor: 3, head: 0 }, Selection { anchor: 4, head: 7 }];
+        ed.set_selections(sels.clone(), 0);
+        ed.context_click(1, false);
+        ed.context_click(7, true);
+        assert_eq!(ed.sels(), sels);
+        ed.context_click(7, false);
+        assert_eq!(ed.sels(), &[Selection::caret(7)]);
+        ed.context_click(8, false);
+        assert_eq!(ed.sels(), &[Selection::caret(8)]);
+        ed.paste("!");
+        assert_eq!(ed.doc.text.to_string(), "a🌙b tres!");
+        ed.undo();
+        assert_eq!(ed.doc.text.to_string(), "a🌙b tres");
+    }
 
     fn editor(text: &str, caret: usize) -> Editor {
         let mut doc = Document::empty(None);

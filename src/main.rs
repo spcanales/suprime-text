@@ -1,6 +1,9 @@
 // Release builds on Windows are GUI apps, so launching one doesn't open a console window.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod context;
+#[cfg(target_os = "macos")]
+mod context_macos;
 mod document;
 mod editor;
 mod find;
@@ -406,6 +409,10 @@ impl ApplicationHandler<UserEvent> for App {
         }
         let mut settings_saved = false;
         for win in self.windows.values_mut() {
+            #[cfg(target_os = "macos")]
+            if let Some(fonts) = self.fonts.as_mut() {
+                win.apply_text_service(fonts);
+            }
             settings_saved |= win.take_settings_saved();
         }
         if settings_saved {
