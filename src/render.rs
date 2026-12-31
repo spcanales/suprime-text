@@ -321,6 +321,16 @@ impl TextLayout {
         // Hinting snaps glyph advances to whole pixels (layout is already in physical pixels).
         let wrap = if width.is_some() { Wrap::WordOrGlyph } else { Wrap::None };
         let mut rows = shaped.layout(self.metrics.font_size, width, wrap, None, None, Hinting::Enabled);
+        // cosmic-text rounds each glyph advance but reports the unrounded row width.
+        // Use the drawn edge for end carets, selections and scrolling. RTL rows
+        // advance from the right, so their last glyph is not the right edge.
+        if !shaped.rtl {
+            for row in &mut rows {
+                if let Some(last) = row.glyphs.last() {
+                    row.w = last.x + last.w;
+                }
+            }
+        }
         if rows.is_empty() {
             rows.push(LayoutLine {
                 w: 0.0,
@@ -485,4 +495,42 @@ pub fn write_bmp(path: &std::path::Path, pixels: &[u32], width: usize, height: u
         out.extend_from_slice(&pixel.to_le_bytes());
     }
     std::fs::write(path, out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn end_caret_matches_the_last_drawn_cell() {
+        let mut fonts = Fonts::new();
+        for size in [28.0, 14.0, 25.0] {
+            let mut layout = TextLayout::new(&mut fonts, size, 4);
+            let text = "El cambio debería quedar aplicado de inmediato";
+            for suffix in ["", ".", "\táéíóú  "] {
+                let text = format!("{text}{suffix}");
+                let line = layout.line(&mut fonts, &text, &[], 0, false);
+                let last = line.glyphs.last().unwrap();
+                let x = x_for_byte(&line, text.len());
+                assert_eq!(x, last.x + last.w, "size {size}, {text:?}");
+                assert_eq!(line.byte_at(0, &text, x), text.len());
+            }
+            let empty = layout.line(&mut fonts, "", &[], 0, false);
+            assert_eq!(x_for_byte(&empty, 0), 0.0);
+        }
+    }
+
+    #[test]
+    fn wrapped_rows_end_at_their_hinted_width() {
+        let mut fonts = Fonts::new();
+        let mut layout = TextLayout::new(&mut fonts, 28.0, 4);
+        let text = "de inmediato ".repeat(8);
+        let wrapped = layout.wrapped(&mut fonts, &text, &[], 0, Some(300.0));
+        assert!(wrapped.rows().len() > 1);
+        for row in wrapped.rows() {
+            if let Some(last) = row.glyphs.last() {
+                assert_eq!(x_for_byte(row, last.end), last.x + last.w);
+            }
+        }
+    }
 }
