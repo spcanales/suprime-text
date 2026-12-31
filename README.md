@@ -6,7 +6,7 @@
 
 ## Capturas
 
-![Suprime Text con el tema Suprime Night, cuatro pestañas abiertas y código Rust en orbit.rs](assets/screenshots/editor.png)
+![Suprime Text v0.2.1 con código Rust, cuatro pestañas y el botón + a la derecha de README.md](assets/screenshots/editor.png)
 
 | Paleta de comandos | Búsqueda en Python con el tema claro |
 | :---: | :---: |
@@ -14,6 +14,7 @@
 
 ## Novedades
 
+- **Nueva pestaña**. Pulsa **+** junto a la última pestaña para abrir un documento vacío, igual que con `⌘N` o `Ctrl+N`.
 - **Paleta de comandos** con búsqueda por letras en orden. Escribe `dupln` para encontrar `Duplicate Lines`.
 - **Selector de pestañas** por nombre o carpeta, con prioridad para el nombre. Distingue archivos homónimos por ruta y número de pestaña.
 - **Edición** con duplicado de bloques, limpieza de espacios finales y copia de la ruta del archivo. Cada transformación del texto se deshace en un paso.
