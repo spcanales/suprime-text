@@ -228,6 +228,18 @@ struct Region {
     hit: Hit,
 }
 
+impl Region {
+    fn contains(&self, (x, y): (f32, f32)) -> bool {
+        x >= self.x0 && x < self.x1 && y >= self.y0 && y < self.y1
+    }
+
+    /// Reserve a square after the tabs, even when they have to shrink.
+    fn new_tab_button(tabs_width: f32, width: f32, bar: f32) -> Self {
+        let x0 = tabs_width.round().min((width - bar).max(0.0));
+        Self { x0, y0: 0.0, x1: (x0 + bar).min(width), y1: bar, hit: Hit::Run(Command::NewTab) }
+    }
+}
+
 pub struct Win {
     window: Rc<Window>,
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
@@ -750,8 +762,18 @@ impl Win {
         self.window.request_redraw();
     }
 
-    fn region_at(&self, (x, y): (f32, f32)) -> Option<Hit> {
-        self.regions.iter().rev().find(|r| x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1).map(|r| r.hit)
+    fn region_at(&self, position: (f32, f32)) -> Option<Hit> {
+        self.regions.iter().rev().find(|r| r.contains(position)).map(|r| r.hit)
+    }
+
+    fn update_mouse(&mut self, position: (f32, f32)) {
+        let over_button = |pos| matches!(self.region_at(pos), Some(Hit::Run(Command::NewTab)));
+        if (position.1 < self.text_top() || self.mouse.1 < self.text_top())
+            && over_button(position) != over_button(self.mouse)
+        {
+            self.window.request_redraw();
+        }
+        self.mouse = position;
     }
 
     pub fn handle(&mut self, fonts: &mut Fonts, event: WindowEvent, mods: ModifiersState) -> Action {
@@ -785,8 +807,9 @@ impl Win {
             WindowEvent::DroppedFile(path) => {
                 self.open_paths(vec![path]);
             }
+            WindowEvent::CursorLeft { .. } => self.update_mouse((-1.0, -1.0)),
             WindowEvent::CursorMoved { position, .. } => {
-                self.mouse = (position.x as f32, position.y as f32);
+                self.update_mouse((position.x as f32, position.y as f32));
                 if self.dragging {
                     let pos = self.hit_text(fonts);
                     self.ed().move_to(pos, true);
@@ -1737,12 +1760,12 @@ impl Win {
     fn click(&mut self, fonts: &mut Fonts, mods: ModifiersState) -> Action {
         match self.region_at(self.mouse) {
             Some(Hit::Pick(index)) => return self.accept_pick(fonts, index),
+            Some(Hit::Run(command)) => return self.run(fonts, command),
             _ if self.picker.is_some() => {
                 self.picker = None;
                 self.window.request_redraw();
                 return Action::None;
             }
-            Some(Hit::Run(command)) => return self.run(fonts, command),
             Some(Hit::Tab(i)) => {
                 self.switch_tab(i);
                 return Action::None;
@@ -2083,11 +2106,15 @@ impl Win {
             .map(|l| (l.w + pad * 3.0 + close.w).clamp(char_width * 8.0, char_width * 28.0))
             .collect();
         let total: f32 = natural.iter().sum();
-        let squeeze = if total > width { width / total } else { 1.0 };
+        let add = Region::new_tab_button(total, width, bar);
+        let squeeze = add.x0 / total;
         let text_y = ((bar - line_height) / 2.0).round() + baseline;
         let mut x = 0.0;
+        let mut edge = 0.0;
         for (i, label) in labels.iter().enumerate() {
-            let x1 = x + (natural[i] * squeeze).floor();
+            // Round cumulative positions so no gap builds up before the + button.
+            edge += natural[i];
+            let x1 = (edge * squeeze).round();
             let close_x = x1 - pad - close.w;
             if i == self.active {
                 canvas.fill(x, 0.0, x1, bar, p.background);
@@ -2101,6 +2128,19 @@ impl Win {
             regions.push(Region { x0: close_x - pad / 2.0, y0: 0.0, x1, y1: bar, hit: Hit::CloseTab(i) });
             x = x1;
         }
+
+        let hover = add.contains(self.mouse);
+        if hover {
+            canvas.fill(add.x0, 0.0, add.x1, bar, blend(p.chrome, p.foreground, 28));
+        }
+        let color = if hover { p.foreground } else { p.chrome_text };
+        let cx = (add.x0 + add.x1) / 2.0;
+        let cy = bar / 2.0;
+        let arm = (bar * 0.19).min(cx - add.x0);
+        let half = (bar / 20.0).round().max(1.0) / 2.0;
+        canvas.fill(cx - arm, cy - half, cx + arm, cy + half, color);
+        canvas.fill(cx - half, cy - arm, cx + half, cy + arm, color);
+        regions.push(add);
 
         // Find / go-to bar.
         let rows: Vec<(&str, &LineInput, bool)> = match &self.panel {
@@ -2218,7 +2258,7 @@ impl Win {
             canvas.text(fonts, &right, width - pad - right.w, text_y, 0.0, width);
         }
         if let Some(picker) = &self.picker {
-            regions.clear();
+            regions.retain(|r| matches!(r.hit, Hit::Run(Command::NewTab)));
             let w = (char_width * 64.0).min(width * 0.92);
             let x = ((width - w) * 0.5).round();
             let y = (bar + row_height * 0.5).min(height * 0.15).round();
@@ -2322,4 +2362,30 @@ fn typed_text(event: &KeyEvent, mods: ModifiersState) -> Option<String> {
 
 fn char_to_byte(text: &str, chars: usize) -> usize {
     text.char_indices().nth(chars).map_or(text.len(), |(i, _)| i)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_tab_button_follows_last_tab_and_only_hits_the_bar() {
+        let add = Region::new_tab_button(168.0, 960.0, 32.0);
+        assert!(matches!(add.hit, Hit::Run(Command::NewTab)));
+        assert!(!add.contains((167.0, 16.0)));
+        assert!(add.contains((168.0, 0.0)));
+        assert!(add.contains((184.0, 16.0)));
+        assert!(!add.contains((200.0, 16.0)));
+        assert!(!add.contains((184.0, 32.0)));
+    }
+
+    #[test]
+    fn crowded_tabs_leave_room_for_the_button_at_any_scale() {
+        for scale in [1.0, 1.5, 2.0] {
+            let add = Region::new_tab_button(1200.0 * scale, 400.0 * scale, 32.0 * scale);
+            assert_eq!((add.x0, add.x1), (368.0 * scale, 400.0 * scale));
+        }
+        let tiny = Region::new_tab_button(120.0, 20.0, 32.0);
+        assert_eq!((tiny.x0, tiny.x1), (0.0, 20.0));
+    }
 }
